@@ -1,0 +1,20 @@
+{
+    "name": "doc-pipeline",
+    "version": "1.0.0",
+    "private": true,
+    "scripts": {
+        "api": "pnpm --filter api dev",
+        "worker": "pnpm --filter worker dev",
+        "client": "pnpm --filter client dev"
+    },
+    "devDependencies": {
+        "@types/amqplib": "^0.10.8",
+        "@types/express": "^5.0.5",
+        "@types/node": "^24.10.1",
+        "ts-node": "^10.9.2",
+        "typescript": "^5.6.3"
+    },
+    "dependencies": {
+        "dotenv": "^16.4.7"
+    }
+}

@@ -1,0 +1,8 @@
+{
+    "name": "template-service",
+    "version": "1.0.0",
+    "main": "index.ts",
+    "dependencies": {
+        "handlebars": "^4.7.7"
+    }
+}

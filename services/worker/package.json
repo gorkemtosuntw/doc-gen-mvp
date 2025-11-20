@@ -1,0 +1,17 @@
+{
+    "name": "worker",
+    "version": "1.0.0",
+    "main": "index.ts",
+    "scripts": {
+        "dev": "ts-node index.ts",
+        "postinstall": "npx puppeteer browsers install"
+    },
+    "dependencies": {
+        "@aws-sdk/client-s3": "^3.936.0",
+        "@aws-sdk/credential-provider-env": "^3.936.0",
+        "@aws-sdk/s3-request-presigner": "^3.936.0",
+        "amqplib": "^0.10.3",
+        "axios": "^1.7.9",
+        "puppeteer": "^24.31.0"
+    }
+}
