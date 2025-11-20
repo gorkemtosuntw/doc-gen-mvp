@@ -7,6 +7,7 @@ import "dotenv/config";
 
 import { QueueJob } from "../../common/types";
 import { renderTemplate } from "../template-service";
+import { redis } from "../../common/redicClient";
 
 const s3 = new S3Client({
     region: process.env.AWS_REGION,
@@ -44,7 +45,10 @@ async function start() {
         await browser.close();
         await uploadPdfToS3(job.jobId, pdfBuffer);
 
-        await axios.post(job.callbackUrl, { jobId: job.jobId });
+        await redis.hmset(`job:${job.jobId}`, {
+            status: "completed",
+            url: `generated/${job.jobId}.pdf`
+        });
 
         channel.ack(msg);
     });

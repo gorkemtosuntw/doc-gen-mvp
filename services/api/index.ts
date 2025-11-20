@@ -6,7 +6,8 @@ import cors from "cors";
 
 import { GenerateRequest, QueueJob } from "../../common/types";
 import { createPresignedUrl } from "./s3";
-import { jobState } from "./jobState";
+import { getJobStatusWithPresigned } from "./jobState";
+import { redis } from "../../common/redicClient";
 
 const app = express();
 app.use(express.json());
@@ -23,69 +24,64 @@ async function initQueue() {
 
 initQueue();
 
-app.get("/status/:jobId", (req, res) => {
-    const { jobId } = req.params;
-
-    if (!jobState.has(jobId)) {
-        return res.json({ status: "pending" });
-    }
-
-    return res.json({
-        status: "completed",
-        url: jobState.get(jobId)
-    });
-});
-
-app.post("/callback", async (req, res) => {
+app.get("/status/:jobId", async (req, res) => {
     try {
-        const { jobId } = req.body;
+        const { jobId } = req.params;
 
-        if (!jobId) {
-            return res.status(400).json({ error: "jobId missing" });
-        }
+        const state = await getJobStatusWithPresigned(jobId);
 
-        const key = `generated/${jobId}.pdf`;
-        const url = await createPresignedUrl(key);
-
-        jobState.set(jobId, url);
-
-        console.log("callback: presigned URL created →", url);
-
-        return res.json({ status: "completed", url });
+        return res.json(state);
     } catch (err) {
-        console.error("callback error:", err);
-        res.status(500).json({ error: "callback error" });
+        console.error("status error:", err);
+        return res.status(500).json({ error: "internal error" });
     }
 });
-
-app.use("/files", express.static(path.join(__dirname, "../worker/output")));
 
 app.post("/generate", async (req: Request, res: Response) => {
-    const body = req.body as GenerateRequest;
+    try {
+        const { templateId, data } = req.body;
+        if (!templateId || !data) {
+            return res.status(400).json({ error: "invalid payload" });
+        }
 
-    // minimal schema check
-    if (!body.templateId || !body.data) {
-        return res.status(400).json({ error: "invalid payload" });
+        const payloadForHash = JSON.stringify({ templateId, data });
+        const idempotencyKey = crypto
+            .createHash("sha256")
+            .update(payloadForHash)
+            .digest("hex");
+
+        const redisKey = `idem:${idempotencyKey}`;
+
+        const existingJobId = await redis.get(redisKey);
+        if (existingJobId) {
+            return res.status(202).json({
+                jobId: existingJobId,
+                idempotent: true
+            });
+        }
+
+        const jobId = crypto.randomUUID(); // veya idempotencyKey’i direkt jobId de yapabilirsin
+
+        await redis.set(redisKey, jobId, "EX", 60 * 60 * 24); // 24 saat sakla
+
+        const job: QueueJob = {
+            jobId,
+            templateId,
+            data,
+        };
+
+        channel.sendToQueue("pdf_generation_queue", Buffer.from(JSON.stringify(job)), {
+            persistent: true
+        });
+
+        return res.status(202).json({
+            jobId,
+            idempotent: false
+        });
+    } catch (err) {
+        console.error("generate error:", err);
+        return res.status(500).json({ error: "internal error" });
     }
-
-    // idempotency (very basic)
-    const hash = crypto
-        .createHash("sha256")
-        .update(JSON.stringify(body))
-        .digest("hex");
-
-    const job: QueueJob = {
-        jobId: hash,
-        templateId: body.templateId,
-        data: body.data,
-        callbackUrl: body.callbackUrl,
-    };
-
-    channel.sendToQueue(QUEUE, Buffer.from(JSON.stringify(job)), {
-        persistent: true,
-    });
-
-    res.status(202).json({ jobId: hash });
 });
 
 app.listen(3000, () => console.log("api running on 3000"));

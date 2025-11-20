@@ -23,15 +23,12 @@ export default function App() {
     }, [jobId]);
 
     const generate = async () => {
-        setPdfUrl(null);
-
         const res = await fetch("http://localhost:3000/generate", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
                 templateId: "invoice_v1",
                 data: { name, amount },
-                callbackUrl: "http://localhost:3000/callback",
             }),
         });
 
@@ -74,7 +71,7 @@ export default function App() {
                     href={pdfUrl}
                     target="_blank"
                 >
-                    Download PDF
+                    Download PDF ({jobId})
                 </a>
             )}
         </div>
